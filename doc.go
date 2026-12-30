@@ -1,6 +1,6 @@
 // Package sge is a small game engine written in Go on top of antui, that
-// also ships to Deno: gots transpiles its packages to TypeScript, so the
-// same engine is a Go module and a JSR package.
+// also ships to Deno and Node.js: gots transpiles its packages to
+// TypeScript, so the same engine is a Go module and a JSR package.
 //
 // The engine is in its packages: vector (3D math), transform (position,
 // rotation, scale), collider (overlap tests), clock (frame time), sprite

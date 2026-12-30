@@ -1,4 +1,5 @@
 // The runtime transpiled Go code is written against, imported as `$`.
+import "./host.ts";
 export * from "./slice.ts";
 export * from "./ptr.ts";
 export * from "./types.ts";

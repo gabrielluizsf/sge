@@ -43,7 +43,27 @@ export interface Failure {
 export function failure(e: unknown): Failure {
   const err = e instanceof Error ? e : new Error(String(e));
   const code = (err as { code?: unknown }).code;
-  return { failed: true, name: err.name, message: err.message, code: typeof code === "string" ? code : "" };
+  const name = typeof code === "string" ? errnoName(code) ?? err.name : err.name;
+  return { failed: true, name, message: err.message, code: typeof code === "string" ? code : "" };
+}
+
+// errnoName is the Deno error name of a Node error code, which the net
+// overlay turns into a Go errno.
+function errnoName(code: string): string | undefined {
+  switch (code) {
+    case "ECONNREFUSED": return "ConnectionRefused";
+    case "ECONNRESET": return "ConnectionReset";
+    case "ECONNABORTED": return "ConnectionAborted";
+    case "ENOTCONN": return "NotConnected";
+    case "EADDRINUSE": return "AddrInUse";
+    case "EADDRNOTAVAIL": return "AddrNotAvailable";
+    case "EPIPE": return "BrokenPipe";
+    case "ETIMEDOUT": return "TimedOut";
+    case "EBADF": return "BadResource";
+    case "ENOTSUP":
+    case "EOPNOTSUPP": return "NotSupported";
+  }
+  return undefined;
 }
 
 function fail(e: unknown): never {
@@ -67,7 +87,11 @@ export class Sock {
   private writeWakers = new Set<Wake>();
   private writing: Promise<void> = Promise.resolve();
 
-  constructor(private conn: Deno.Conn) {}
+  private conn: Deno.Conn;
+
+  constructor(conn: Deno.Conn) {
+    this.conn = conn;
+  }
 
   // noDelay turns Nagle off on a TCP connection, as Go has it.
   noDelay(): void {
@@ -173,7 +197,11 @@ export class Writing {
   err: Failure | null = null;
   promise: Promise<void> = Promise.resolve();
 
-  constructor(private wakers: Set<Wake>) {}
+  private wakers: Set<Wake>;
+
+  constructor(wakers: Set<Wake>) {
+    this.wakers = wakers;
+  }
 
   // wait waits for the write to be done, at most ms milliseconds (ms < 0:
   // no limit) or until woken to look at a new deadline.
@@ -186,7 +214,11 @@ export class Listener {
   private next: Promise<Deno.Conn> | null = null;
   private wakers = new Set<Wake>();
 
-  constructor(private l: Deno.Listener) {}
+  private l: Deno.Listener;
+
+  constructor(l: Deno.Listener) {
+    this.l = l;
+  }
 
   local(): [string, number] {
     return addr(this.l.addr);
@@ -258,7 +290,11 @@ export class Dgram {
   private pending: Promise<void> | null = null;
   private wakers = new Set<Wake>();
 
-  constructor(private c: Deno.DatagramConn) {}
+  private c: Deno.DatagramConn;
+
+  constructor(c: Deno.DatagramConn) {
+    this.c = c;
+  }
 
   local(): [string, number] {
     return addr(this.c.addr);

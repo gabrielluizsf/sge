@@ -68,7 +68,7 @@ let sdl: any = null;
 function load(): any {
   if (sdl !== null) return sdl;
   const D: any = (globalThis as any).Deno;
-  if (D?.dlopen === undefined) throw new Error("opening a window needs Deno");
+  if (D?.dlopen === undefined) throw new Error("opening a window needs Deno's FFI");
   let lastErr: unknown = null;
   for (const name of libraryNames[D.build.os] ?? libraryNames.linux) {
     try {

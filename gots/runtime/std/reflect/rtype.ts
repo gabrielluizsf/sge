@@ -1,7 +1,7 @@
 // reflect.Type: one rtype for each run-time descriptor, so types compare
 // with == and key maps, as Go's do.
 import * as $ from "../../rt/mod.ts";
-import { Kind, kindOf, Kind$String } from "./kinds.ts";
+import { type Kind, kindOf, Kind$String } from "./kinds.ts";
 import { align, size } from "./zero.ts";
 import { methodsOf } from "./call.ts";
 import { ifaceMethods } from "./value.ts";
@@ -31,7 +31,11 @@ function protoOf(d: $.Type): any {
 }
 
 export class rtype {
-  constructor(public d: $.Type) {}
+  d: $.Type;
+
+  constructor(d: $.Type) {
+    this.d = d;
+  }
 
   Kind(): Kind {
     return kindOf(this.d);

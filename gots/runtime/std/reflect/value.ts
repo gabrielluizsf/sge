@@ -4,7 +4,7 @@
 // Cell, a FieldPtr or an IndexPtr), so setting it changes the variable,
 // field or element it came from, as Go's Value does.
 import * as $ from "../../rt/mod.ts";
-import { isComplex, isFloat, isInt, isObject, isUint, Kind, kindOf } from "./kinds.ts";
+import { isComplex, isFloat, isInt, isObject, isUint, type Kind, kindOf } from "./kinds.ts";
 import { overflowFloat, overflowInt, overflowUint, rtype, toType, unsupported } from "./rtype.ts";
 import { backing, box, copyOf, makeMap, makeSlice, setIn, zero } from "./zero.ts";
 import { bound, call, callA, methodsOf } from "./call.ts";
@@ -624,8 +624,11 @@ function argumentOf(t: $.Type, x: Value): any {
 
 // reflectError is an error reflect returns.
 class reflectError extends $.Native {
-  constructor(public s = "") {
+  s: string;
+
+  constructor(s = "") {
     super();
+    this.s = s;
   }
   Error(): string {
     return $.str.toGo(this.s);

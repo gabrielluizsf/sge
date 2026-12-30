@@ -21,7 +21,11 @@ export class Chan<T> {
   closed = false;
   recvq: Waiter[] = [];
   sendq: Waiter[] = [];
-  constructor(public cap: number, public zero: () => T) {
+  cap: number;
+  zero: () => T;
+  constructor(cap: number, zero: () => T) {
+    this.cap = cap;
+    this.zero = zero;
     if (cap < 0) panic(val(GoString, "makechan: size out of range"));
   }
 }

@@ -51,8 +51,12 @@ jobs:
             run: TestTypeScriptBoundary
           - part: programs
             run: TestConformance|TestBenchmarksOnDeno|TestTLSConfigNeverFetches
+          # The same programs on Node.js, and the layer that runs them there.
+          - part: node
+            runtime: node
+            run: TestConformance|TestNodeHost|TestProgramsEndAsGoDoes|TestDeep|TestHugeContent
           - part: rest
-            skip: TestEngineOnDeno|TestTypeScriptBoundary|TestConformance|TestBenchmarksOnDeno|TestTLSConfigNeverFetches
+            skip: TestEngineOnDeno|TestTypeScriptBoundary|TestConformance|TestBenchmarksOnDeno|TestTLSConfigNeverFetches|TestNodeHost
             package: true
     name: deno (${{ matrix.part }})
     runs-on: ubuntu-latest
@@ -62,10 +66,16 @@ jobs:
         with:
           cache: deno-${{ matrix.part }}
       - uses: ./.github/actions/deno
+      - name: Setup Node
+        if: matrix.runtime == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.x"
 
       - name: Test
         env:
           GOTS_ENGINE: ${{ matrix.engine }}
+          GOTS_RUNTIME: ${{ matrix.runtime }}
         run: go test -run '${{ matrix.run }}' -skip '${{ matrix.skip }}' ./gots
 
       - name: Generate the TypeScript

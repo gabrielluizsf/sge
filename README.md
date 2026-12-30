@@ -203,6 +203,11 @@ through SDL2, which has to be installed; drawing off screen needs neither SDL2
 nor `--allow-ffi`. See [`examples/collect/collect.ts`](examples/collect/collect.ts) for a
 whole game.
 
+The same modules run on Node.js 24 or later, which strips the types: `node
+mod.ts`. Node has no FFI, so a native window and its sound need Deno, and it
+has no Unix datagram sockets; files, the network, processes and drawing off
+screen work as they do on Deno.
+
 Grant no more than the game needs. `--allow-ffi` lets native code run outside
 Deno's sandbox, so give it only to games you trust, and scope the rest:
 `--allow-read=./assets` rather than `--allow-read`, and `--allow-net` only

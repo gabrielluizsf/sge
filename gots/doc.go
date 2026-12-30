@@ -1,4 +1,5 @@
-// Package gots transpiles Go packages to TypeScript that runs on Deno.
+// Package gots transpiles Go packages to TypeScript that runs on Deno and
+// Node.js.
 //
 // The Go type checker does the hard work: every package is loaded and checked
 // for GOOS=js GOARCH=wasm, so build tags pick the pure-Go code paths, and the

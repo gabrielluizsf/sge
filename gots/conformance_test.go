@@ -10,9 +10,16 @@ import (
 )
 
 // jsRuntime is the command that runs a TypeScript file: deno when it is
-// installed, node otherwise.
+// installed, node otherwise. GOTS_RUNTIME=deno or node picks one, and fails
+// when it is not installed, so a run asked for never passes by skipping.
 func jsRuntime(t *testing.T) []string {
-	if p, err := exec.LookPath("deno"); err == nil {
+	want := os.Getenv("GOTS_RUNTIME")
+	switch want {
+	case "", "deno", "node":
+	default:
+		t.Fatalf("GOTS_RUNTIME=%q: want deno or node", want)
+	}
+	if p, err := exec.LookPath("deno"); err == nil && want != "node" {
 		// The network the conformance programs reach: loopback, and the Unix
 		// sockets unixsock and unixgram open, which Deno grants by path.
 		net := "--allow-net=127.0.0.1"
@@ -21,8 +28,11 @@ func jsRuntime(t *testing.T) []string {
 		}
 		return []string{p, "run", "-q", "--no-config", "--no-lock", "--allow-read", "--allow-write", "--allow-env", "--allow-run", "--unstable-net", net}
 	}
-	if p, err := exec.LookPath("node"); err == nil {
+	if p, err := exec.LookPath("node"); err == nil && want != "deno" {
 		return []string{p, "--no-warnings"}
+	}
+	if want != "" {
+		t.Fatalf("GOTS_RUNTIME=%s, which is not installed", want)
 	}
 	t.Skip("neither deno nor node is installed")
 	return nil
@@ -49,6 +59,10 @@ func TestConformance(t *testing.T) {
 	for _, dir := range dirs {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()
+			if strings.Contains(filepath.Base(run[0]), "node") && filepath.Base(dir) == "unixgram" {
+				// Node's dgram has no Unix domain sockets.
+				t.Skip("Node has no Unix datagram sockets")
+			}
 			want, err := exec.Command("go", "run", "./"+dir).CombinedOutput()
 			if err != nil {
 				t.Fatalf("go run: %v\n%s", err, want)

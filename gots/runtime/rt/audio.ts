@@ -44,7 +44,7 @@ function load(): any {
       // the next name
     }
   }
-  if (sdl === null) throw new Error("SDL2 could not be loaded; install SDL2 and run Deno with --allow-ffi");
+  if (sdl === null) throw new Error("SDL2 could not be loaded; install SDL2 and run Deno with --allow-ffi" + (D?.dlopen === undefined ? " (Node.js has no FFI)" : ""));
   if (sdl.SDL_InitSubSystem(SDL_INIT_AUDIO) !== 0) throw new Error("SDL_InitSubSystem: " + sdlError());
   return sdl;
 }

@@ -73,8 +73,11 @@ export const Error$type = $.ifaceType("runtime.Error", ["Error", "RuntimeError"]
 
 // A Cleanup is what AddCleanup attached, which Stop takes away again.
 export class Cleanup extends $.Native {
-  constructor(private stop: () => void = () => {}) {
+  private stop: () => void;
+
+  constructor(stop: () => void = () => {}) {
     super();
+    this.stop = stop;
   }
   Stop(): void {
     this.stop();

@@ -43,6 +43,15 @@ export function runMain(main: () => any): void {
       console.error("fatal error: all goroutines are asleep - deadlock!");
       g.Deno?.exit(2);
     });
+  } else if (typeof g.process?.on === "function") {
+    // Node has no beforeunload: beforeExit is when its event loop runs
+    // out of work, which is a deadlock once main is still waiting.
+    g.process.on("beforeExit", () => {
+      if (done || exited) return;
+      exited = true;
+      console.error("fatal error: all goroutines are asleep - deadlock!");
+      g.Deno?.exit(2);
+    });
   }
   // Timers, tickers and goroutines still pending would keep JavaScript's
   // event loop going.
