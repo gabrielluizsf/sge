@@ -1,20 +1,111 @@
-name: Publish
+name: Release
+
+# Every push to main whose tests pass is released by itself: the number comes
+# from the commits since the last tag (a break or a feat raises the middle one
+# before 1.0, anything else the last), then the package goes to JSR and the
+# tag and the GitHub release are made. Without code changed, or with only ci,
+# docs, test, chore, style, build or refactor commits, nothing is released. The tag is what says the
+# version: the one in deno.json is not used.
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: [Test]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # The commit the tests passed on, not whatever main is by now.
+  COMMIT: ${{ github.event.workflow_run.head_sha }}
 
 jobs:
-  publish:
+  version:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+      notes: ${{ steps.next.outputs.notes }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0 # every commit and tag
+          persist-credentials: false
 
+      # What commits say is only ever read from files, never run.
+      - name: Work out the next version and its notes
+        id: next
+        run: |
+          last=$(git tag --list --sort=-v:refname | grep -xE 'v[0-9]+\.[0-9]+\.[0-9]+' | sed -n 1p)
+          cd "$RUNNER_TEMP"
+          log() { git -C "$GITHUB_WORKSPACE" log --no-merges "$@" "refs/tags/$last..HEAD" --; }
+          # Plain words: no HTML, no control characters, no link, no @name to notify.
+          log --format='%s (%h)' | tr -d '\000-\010\013-\037\177' |
+            sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g; s/@/\&#64;/g; s/\](/]\\(/g' > all
+          grep -vE '^(ci|docs|test|chore|style|build|refactor)(\([^)]*\))?: ' all > told || true
+          grep -E '^[a-z]+(\([^)]*\))?!: ' all > breaks || true
+          log --format=%b | grep -E '^BREAKING[ -]CHANGE: ' > footers || true
+          # Code that whoever uses the engine gets: not tests, examples or papers.
+          git -C "$GITHUB_WORKSPACE" diff --name-only "refs/tags/$last" HEAD -- |
+            grep -E '\.(go|s|ts)$|^go\.(mod|sum)$' | grep -vE '_test\.(go|ts)$|(^|/)testdata/|^examples/|^\.github/' > code || true
+          if [ ! -s code ] || { [ ! -s told ] && [ ! -s footers ]; }; then
+            echo "Nothing to release since $last"
+            exit 0
+          fi
+
+          IFS=. read -r major minor patch <<< "${last#v}"
+          if [ -s breaks ] || [ -s footers ]; then
+            if [ "$major" -gt 0 ]; then major=$((major + 1)) minor=0; else minor=$((minor + 1)); fi
+            patch=0
+          elif grep -qE '^feat(\([^)]*\))?: ' told; then
+            minor=$((minor + 1)) patch=0
+          else
+            patch=$((patch + 1))
+          fi
+          tag="v$major.$minor.$patch"
+
+          group() { # title, file
+            if [ -s "$2" ]; then printf '### %s\n\n' "$1"; sed -E 's/^[a-z]+(\(([^)]*)\))?!?: +/\2: /; s/^: //; s/^/- /' "$2"; echo; fi
+          }
+          grep -vE '^[a-z]+(\([^)]*\))?!: ' told > rest || true
+          grep -E '^feat(\([^)]*\))?: ' rest > new || true
+          grep -E '^perf(\([^)]*\))?: ' rest > faster || true
+          grep -E '^fix(\([^)]*\))?: ' rest > fixed || true
+          grep -vE '^(feat|perf|fix)(\([^)]*\))?: ' rest > other || true
+          {
+            group 'Breaking changes' breaks
+            group 'New' new
+            group 'Faster' faster
+            group 'Fixed' fixed
+            group 'Other changes' other
+            echo "[Everything since $last]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$last...$tag)"
+          } > notes.md
+
+          end="end-$(cat /proc/sys/kernel/random/uuid)"
+          { echo "tag=$tag"; echo "notes<<$end"; cat notes.md; echo "$end"; } >> "$GITHUB_OUTPUT"
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          echo "$last -> $tag"
+
+  package:
+    needs: version
+    if: needs.version.outputs.tag != ''
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
-
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
       - uses: ./.github/actions/go
         with:
           cache: publish
@@ -25,4 +116,21 @@ jobs:
         run: go generate .
 
       - name: Publish package
-        run: deno publish
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+        run: deno publish --set-version "${TAG#v}"
+
+  # The only job that may write to the repository.
+  release:
+    needs: [version, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Make the tag and the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.version.outputs.tag }}
+          NOTES: ${{ needs.version.outputs.notes }}
+        run: gh release create "$TAG" --target "$COMMIT" --title "$TAG" --notes "$NOTES"
