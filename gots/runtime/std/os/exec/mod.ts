@@ -64,6 +64,20 @@ export function LookPath(file: string): [string, any] {
   return ["", lookErr(file, ErrNotFound)];
 }
 
+// signalNames are Go's names of the signals a program commonly ends by.
+const signalNames: Record<string, string> = {
+  SIGHUP: "hangup", SIGINT: "interrupt", SIGQUIT: "quit", SIGILL: "illegal instruction",
+  SIGTRAP: "trace/breakpoint trap", SIGABRT: "aborted", SIGBUS: "bus error", SIGFPE: "floating point exception",
+  SIGKILL: "killed", SIGUSR1: "user defined signal 1", SIGSEGV: "segmentation fault",
+  SIGUSR2: "user defined signal 2", SIGPIPE: "broken pipe", SIGALRM: "alarm clock", SIGTERM: "terminated",
+};
+
+// ending is how Go words the way a program that failed ended.
+function ending(out: { code: number; signal?: string | null }): string {
+  if (!out.signal) return "exit status " + out.code;
+  return "signal: " + (signalNames[out.signal] ?? out.signal);
+}
+
 export class Cmd extends $.Native {
   Path = "";
   Args: $.Slice<string> | null = null;
@@ -98,7 +112,7 @@ export class Cmd extends $.Native {
         if (this.Stdout !== null) this.Stdout.Write($.slice(out.stdout));
         if (this.Stderr !== null) this.Stderr.Write($.slice(out.stderr));
       }
-      const err = out.success ? null : new execError("exit status " + out.code);
+      const err = out.success ? null : new execError(ending(out));
       return [out.stdout, out.stderr, err];
     } catch (e) {
       return [new Uint8Array(0), new Uint8Array(0), new execError("exec: " + (e instanceof globalThis.Error ? e.message : String(e)))];

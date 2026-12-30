@@ -302,6 +302,7 @@ export class File extends $.Native {
   }
 
   Truncate(size: number): any {
+    if (size < 0) return negative("truncate", this.name);
     return attempt("truncate", this.name, null, () => this.f.truncateSync(size))[1];
   }
 
@@ -380,7 +381,16 @@ export function ReadFile(name: string): [$.Slice<number> | null, any] {
 
 export function WriteFile(name: string, data: $.Slice<number> | null, perm: number): any {
   const bytes = data === null ? new Uint8Array(0) : data.a.subarray(data.o, data.o + data.n);
-  return attempt("open", name, null, () => deno().writeFileSync(js(name), bytes, { mode: perm & 0o777 }))[1];
+  // Not writeFileSync: Deno's gives the mode to a file already there too,
+  // where Go gives it only to one it makes.
+  return attempt("open", name, null, () => {
+    const f = deno().openSync(js(name), { write: true, create: true, truncate: true, mode: perm & 0o777 });
+    try {
+      for (let n = 0; n < bytes.length;) n += f.writeSync(bytes.subarray(n));
+    } finally {
+      f.close();
+    }
+  })[1];
 }
 
 export class dirEntry extends $.Native {
@@ -456,7 +466,14 @@ export function Chmod(name: string, mode: number): any {
   return attempt("chmod", name, null, () => deno().chmodSync(js(name), mode & 0o777))[1];
 }
 
+// negative is Go's EINVAL for a size below zero, which the runtime would
+// take as zero and empty the file.
+function negative(op: string, path: string): any {
+  return new fs.PathError(op, path, $.val(syscall.Errno$type, 22) as any);
+}
+
 export function Truncate(name: string, size: number): any {
+  if (size < 0) return negative("truncate", name);
   return attempt("truncate", name, null, () => deno().truncateSync(js(name), size))[1];
 }
 
