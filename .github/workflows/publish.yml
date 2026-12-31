@@ -2,8 +2,8 @@ name: Release
 
 # Every push to main whose tests pass is released by itself: the number comes
 # from the commits since the last tag (a break or a feat raises the middle one
-# before 1.0, anything else the last), then the package goes to JSR and the
-# tag and the GitHub release are made. Without code changed, or with only ci,
+# before 1.0, anything else the last), then the tag and the GitHub release are
+# made and the package goes to JSR, neither waiting for the other. Without code changed, or with only ci,
 # docs, test, chore, style, build or refactor commits, nothing is released. The tag is what says the
 # version: the one in deno.json is replaced by it as the package goes.
 on:
@@ -98,6 +98,7 @@ jobs:
     needs: version
     if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       id-token: write
@@ -128,8 +129,10 @@ jobs:
           deno publish --allow-dirty
 
   # The only job that may write to the repository.
+  # Go is released by the tag alone, whatever JSR says of the package.
   release:
-    needs: [version, package]
+    needs: version
+    if: needs.version.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
