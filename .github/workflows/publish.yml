@@ -5,7 +5,7 @@ name: Release
 # before 1.0, anything else the last), then the package goes to JSR and the
 # tag and the GitHub release are made. Without code changed, or with only ci,
 # docs, test, chore, style, build or refactor commits, nothing is released. The tag is what says the
-# version: the one in deno.json is not used.
+# version: the one in deno.json is replaced by it as the package goes.
 on:
   workflow_run:
     workflows: [Test]
@@ -118,7 +118,14 @@ jobs:
       - name: Publish package
         env:
           TAG: ${{ needs.version.outputs.tag }}
-        run: deno publish --set-version "${TAG#v}"
+        run: |
+          # Only what was committed is published, but for the version: JSR refuses
+          # a package whose deno.json says another one, and --set-version leaves
+          # the file as it is.
+          test -z "$(git status --porcelain)"
+          sed -i -E "s/^(  \"version\": )\"[^\"]*\"/\1\"${TAG#v}\"/" deno.json
+          grep -qxF "  \"version\": \"${TAG#v}\"," deno.json
+          deno publish --allow-dirty
 
   # The only job that may write to the repository.
   release:
