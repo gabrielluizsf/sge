@@ -88,7 +88,10 @@ jobs:
 
       - name: Check the package publishes
         if: matrix.package
-        run: deno publish --dry-run --allow-dirty
+        run: |
+          deno run --frozen --config .github/jsr/deno.json --allow-read --allow-write --allow-env .github/jsr/pack.ts "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          deno publish --dry-run --allow-dirty
 
   # The installer writes to each system's own places, so it is tested on
   # each system; build tags keep one system's tests off the others.
