@@ -112,6 +112,9 @@ func (e *emitter) structTypeDecl(td *typeDecls, name string, t *types.Named, st 
 		w.open("export class %s extends $.Val {", valCls)
 		for i := 0; i < vms.Len(); i++ {
 			fn := vms.At(i).Obj().(*types.Func)
+			if e.prog.gone(fn) {
+				continue
+			}
 			m := fn.Name()
 			w.line("%s(...a: any[]): any { return this.v.%s(...a); }", fieldName(m), fieldName(m))
 			switch {
@@ -139,6 +142,9 @@ func (e *emitter) promoted(w *writer, ms *types.MethodSet, self string) {
 			continue
 		}
 		fn := sel.Obj().(*types.Func)
+		if e.prog.gone(fn) {
+			continue
+		}
 		path, t := e.fieldPath(self, e.T(sel.Recv()), sel.Index()[:len(sel.Index())-1])
 		m := fieldName(fn.Name())
 		if onClass(fn) {
@@ -225,6 +231,9 @@ func (e *emitter) valClass(w *writer, cls string, ms *types.MethodSet, v string)
 	w.open("export class %s extends $.Val {", cls)
 	for i := 0; i < ms.Len(); i++ {
 		fn := ms.At(i).Obj().(*types.Func)
+		if e.prog.gone(fn) {
+			continue
+		}
 		_, ptrRecv := e.recvType(fn).(*types.Pointer)
 		recv := v
 		if !ptrRecv && ms.At(i).Indirect() {

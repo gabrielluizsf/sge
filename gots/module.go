@@ -34,7 +34,7 @@ func (e *emitter) module(files []*ast.File) string {
 	var td typeDecls
 	methods := e.methodsOf(files)
 	for _, tn := range sortedTypes(scope) {
-		if !inFiles(e.prog.Fset, tn.Pos(), files) || e.generic(tn) {
+		if !inFiles(e.prog.Fset, tn.Pos(), files) || e.prog.cut[tn] || e.generic(tn) {
 			continue
 		}
 		e.typeDecl(&td, tn, methods[tn])
@@ -218,7 +218,7 @@ func (e *emitter) varDecls(decls, inits *writer, files []*ast.File) {
 	e.sc = newScope(e.pkgNames)
 	e.fn = &funcState{sig: types.NewSignatureType(nil, nil, nil, nil, nil, false)}
 	for _, in := range e.info.InitOrder {
-		if !inFiles(e.prog.Fset, in.Lhs[0].Pos(), files) {
+		if !inFiles(e.prog.Fset, in.Lhs[0].Pos(), files) || e.prog.cut[in.Lhs[0]] {
 			continue
 		}
 		if len(in.Lhs) == 1 {

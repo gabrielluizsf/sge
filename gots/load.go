@@ -48,6 +48,7 @@ type Program struct {
 	Public map[string]bool
 	order  []string
 	decls  map[*types.Func]funcDecl // built by declOf on first use
+	cut    map[types.Object]bool    // what prune took out
 	blk    *blocking                // built by blockingAll on first use
 	blkMay *blocking                // the same, through interfaces
 }

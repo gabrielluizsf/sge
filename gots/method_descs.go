@@ -16,7 +16,7 @@ func (e *emitter) methodDescs(t *types.Named) string {
 	var out []string
 	for i := 0; i < ptr.Len(); i++ {
 		sel := ptr.At(i)
-		if !sel.Obj().Exported() {
+		if !sel.Obj().Exported() || e.prog.gone(sel.Obj().(*types.Func)) {
 			continue
 		}
 		inVal := val.Lookup(sel.Obj().Pkg(), sel.Obj().Name()) != nil

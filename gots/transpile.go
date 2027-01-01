@@ -53,28 +53,48 @@ func Transpile(opts Options) ([]string, error) {
 		written = append(written, rel)
 	}
 	needStd := map[string]bool{}
+	var tests []*testUnit
+	if opts.Tests {
+		for _, p := range prog.Roots {
+			units, err := checkTests(prog, p, needStd)
+			errs = append(errs, err)
+			tests = append(tests, units...)
+		}
+	}
+	prog.prune(tests)
+	srcs, imports := map[string]string{}, map[string][]string{}
 	for _, path := range prog.order {
 		p := prog.Packages[path]
 		if p.Std && !p.Transpile || p.Path == "unsafe" {
 			continue
 		}
 		e := newEmitter(prog, p, p.Info, p.Types, lay)
-		src := e.module(p.Files)
+		srcs[path] = e.module(p.Files)
+		imports[path] = e.importOrder
 		errs = append(errs, e.errs...)
-		write(lay.file(p), src)
 		for _, imp := range p.Imports {
 			if q := prog.Packages[imp]; q != nil && q.Std && !q.Transpile {
 				needStd[imp] = true
 			}
 		}
 	}
-	if opts.Tests {
-		for _, p := range prog.Roots {
-			files, err := emitTests(prog, p, lay, needStd)
-			errs = append(errs, err)
-			for rel, src := range files {
-				write(rel, src)
-			}
+	var from []string
+	for _, p := range prog.Roots {
+		from = append(from, p.Path)
+	}
+	for _, t := range tests {
+		e := newEmitter(prog, t.p, t.info, t.types, lay)
+		write(filepath.ToSlash(filepath.Join(lay.dir(t.p), t.name)), e.module(t.files))
+		from = append(from, e.importOrder...)
+		errs = append(errs, e.errs...)
+		for _, s := range e.Skipped {
+			fmt.Fprintf(os.Stderr, "gots: skipping a test function: %v\n", s)
+		}
+	}
+	used := importedFrom(from, imports)
+	for _, path := range prog.order {
+		if src, ok := srcs[path]; ok && used[path] {
+			write(lay.file(prog.Packages[path]), src)
 		}
 	}
 	for p := range needStd {
@@ -104,49 +124,29 @@ func Transpile(opts Options) ([]string, error) {
 	return written, errors.Join(errs...)
 }
 
-// emitTests writes a package's tests: its own test files compiled together
-// with the package, and its _test package on its own.
-func emitTests(prog *Program, p *Package, lay layout, needStd map[string]bool) (map[string]string, error) {
-	out := map[string]string{}
-	var errs []error
-	emit := func(name, path string, goFiles []string, withPkg bool) {
-		var files []*ast.File
-		if withPkg {
-			files = append(files, p.Files...)
-		}
-		extra, err := prog.parse(p.Dir, goFiles)
-		if err != nil {
-			errs = append(errs, err)
+// importedFrom is every package the modules of those in from import, and
+// they themselves.
+func importedFrom(from []string, imports map[string][]string) map[string]bool {
+	used := map[string]bool{}
+	var visit func(path string)
+	visit = func(path string) {
+		if used[path] {
 			return
 		}
-		files = append(files, extra...)
-		info := newInfo()
-		tpkg, err := prog.typeCheck(path, files, info, false)
-		if err != nil {
-			errs = append(errs, err)
-			return
+		used[path] = true
+		for _, p := range imports[path] {
+			visit(p)
 		}
-		for _, f := range extra {
-			for _, imp := range f.Imports {
-				if q := prog.Packages[importPath(imp)]; q != nil && q.Std && !q.Transpile {
-					needStd[q.Path] = true
-				}
+		if hasStd(path) {
+			for _, p := range stdDeps(path) {
+				visit(p)
 			}
 		}
-		e := newEmitter(prog, p, info, tpkg, lay)
-		out[filepath.ToSlash(filepath.Join(lay.dir(p), name))] = e.module(files)
-		errs = append(errs, e.errs...)
-		for _, s := range e.Skipped {
-			fmt.Fprintf(os.Stderr, "gots: skipping a test function: %v\n", s)
-		}
 	}
-	if len(p.TestFiles) > 0 {
-		emit("mod_test.ts", p.Path, p.TestFiles, true)
+	for _, path := range from {
+		visit(path)
 	}
-	if len(p.XTestFiles) > 0 {
-		emit("mod_x_test.ts", p.Path+"_test", p.XTestFiles, false)
-	}
-	return out, errors.Join(errs...)
+	return used
 }
 
 func importPath(imp *ast.ImportSpec) string {
